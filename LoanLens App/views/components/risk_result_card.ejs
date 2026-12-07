@@ -1,0 +1,134 @@
+<%# Reusable Modern RiskResultCard Component %>
+<div class="result-container">
+  <div class="card gauge-card">
+    <div>
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+        <span class="badge <%= result.risk_level === 'Low' ? 'badge-low' : result.risk_level === 'Medium' ? 'badge-med' : 'badge-high' %>" style="font-size:12px; font-weight:700; padding:6px 14px;">
+          PREDICTED RISK LEVEL: <%= result.risk_level ? result.risk_level.toUpperCase() : 'UNKNOWN' %>
+        </span>
+        <span style="font-size:12px; color:var(--muted);">
+          Model: <b><%= result.model_used || 'Logistic Regression' %></b>
+        </span>
+      </div>
+
+      <h2 style="font-size:26px; font-weight:700; margin:0 0 6px; color:var(--text);">
+        <%= result.prediction === 1 ? 'Predicted Risk: Default' : 'Predicted Risk: No Default' %>
+      </h2>
+
+      <p style="font-size:13px; color:var(--muted); margin:0;">
+        Model Classification: <strong style="color:var(--text);"><%= result.label %></strong> &middot; Default Probability: <strong><%= typeof result.probability === 'number' ? (result.probability <= 1 ? (result.probability * 100).toFixed(2) : result.probability) : '0' %>%</strong> &middot; Confidence: <strong><%= typeof result.confidence === 'number' ? (result.confidence * 100).toFixed(1) : '85' %>%</strong>
+      </p>
+    </div>
+
+    <!-- Semicircular / Circular Risk Gauge Indicator -->
+    <div class="gauge-visual">
+      <% 
+        const prob = typeof result.probability === 'number' ? (result.probability <= 1 ? result.probability * 100 : result.probability) : 15;
+        const circ = 2 * Math.PI * 54;
+        const offset = circ * (1 - Math.min(100, Math.max(0, prob)) / 100);
+        const gaugeColor = result.risk_level === 'Low' ? 'var(--low)' : result.risk_level === 'Medium' ? 'var(--med)' : 'var(--high)';
+      %>
+      <svg class="gauge-svg" viewBox="0 0 130 130">
+        <circle class="gauge-bg-circle" cx="65" cy="65" r="54" />
+        <circle class="gauge-val-circle" cx="65" cy="65" r="54" 
+                stroke="<%= gaugeColor %>"
+                stroke-dasharray="<%= circ %>" 
+                stroke-dashoffset="<%= offset %>" />
+      </svg>
+      <div class="gauge-center-text">
+        <div class="gauge-score-number"><%= result.risk_score || 85 %></div>
+        <div class="gauge-score-label">Risk Score</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Explainable Factor Attribution (Partitioned into Protective vs Risk Amplifiers) -->
+  <div class="card card-padded">
+    <div style="margin-bottom:16px;">
+      <h3 style="font-size:16px; font-weight:700; margin:0 0 4px;">Explainable Model Factors</h3>
+      <p style="font-size:12px; color:var(--muted); margin:0;">
+        Individual log-odds coefficient impact assessed by the Logistic Regression scoring engine.
+      </p>
+    </div>
+
+    <div class="factors-layout">
+      <!-- Protective Mitigants -->
+      <div class="factor-column-card">
+        <div class="factor-col-title" style="color:var(--low);">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Protective Mitigants (Decreases Default Risk)</span>
+        </div>
+
+        <% 
+          const protective = (result.factors || []).filter(f => f.direction === 'down' || (typeof f.raw_impact === 'number' && f.raw_impact <= 0));
+        %>
+        <% if (protective.length > 0) { %>
+          <% protective.forEach(f => { %>
+            <div class="factor-item">
+              <div class="factor-top-row">
+                <span class="factor-name"><%= f.label || f.feature %></span>
+                <span class="factor-impact-badge" style="background:var(--low-soft); color:var(--low);">
+                  <%= f.raw_impact ? f.raw_impact.toFixed(3) : f.impact %>% log-odds
+                </span>
+              </div>
+              <div class="impact-bar-bg">
+                <div class="impact-bar-fill" style="width:<%= Math.min(100, Math.abs(f.impact || 40)) %>%; background:var(--low);"></div>
+              </div>
+              <div style="font-size:11px; color:var(--muted);"><%= f.desc %></div>
+            </div>
+          <% }); %>
+        <% } else { %>
+          <div style="font-size:12px; color:var(--muted); padding:10px 0;">No strong protective factors identified for this profile.</div>
+        <% } %>
+      </div>
+
+      <!-- Risk Amplifiers -->
+      <div class="factor-column-card">
+        <div class="factor-col-title" style="color:var(--high);">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          <span>Risk Amplifiers (Increases Default Risk)</span>
+        </div>
+
+        <% 
+          const amplifiers = (result.factors || []).filter(f => f.direction === 'up' || (typeof f.raw_impact === 'number' && f.raw_impact > 0));
+        %>
+        <% if (amplifiers.length > 0) { %>
+          <% amplifiers.forEach(f => { %>
+            <div class="factor-item">
+              <div class="factor-top-row">
+                <span class="factor-name"><%= f.label || f.feature %></span>
+                <span class="factor-impact-badge" style="background:var(--high-soft); color:var(--high);">
+                  <%= f.raw_impact ? '+' + f.raw_impact.toFixed(3) : '+' + f.impact %>% log-odds
+                </span>
+              </div>
+              <div class="impact-bar-bg">
+                <div class="impact-bar-fill" style="width:<%= Math.min(100, Math.abs(f.impact || 40)) %>%; background:var(--high);"></div>
+              </div>
+              <div style="font-size:11px; color:var(--muted);"><%= f.desc %></div>
+            </div>
+          <% }); %>
+        <% } else { %>
+          <div style="font-size:12px; color:var(--muted); padding:10px 0;">No strong risk-amplifying drivers identified for this profile.</div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model Result Interpretation -->
+  <% if (result.recommendation) { %>
+    <div class="card card-padded" style="background:var(--brand-soft); border-color:color-mix(in srgb, var(--brand) 25%, transparent);">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span style="font-size:14px; font-weight:700; color:var(--brand);"><%= result.recommendation.action %></span>
+      </div>
+      <ul style="margin:0; padding-left:20px; font-size:13px; color:var(--text); line-height:1.7;">
+        <% (result.recommendation.points || []).forEach(p => { %>
+          <li><%= p %></li>
+        <% }); %>
+      </ul>
+      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--brand) 20%, transparent); font-size:11px; color:var(--muted);">
+        <em>Notice: This evaluation is an educational machine learning model simulation based on public benchmark data and is not an actual commercial lending or underwriting decision.</em>
+      </div>
+    </div>
+  <% } %>
+</div>
